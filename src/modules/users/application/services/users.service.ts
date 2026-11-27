@@ -1,0 +1,59 @@
+import { Injectable, NotFoundException } from "@nestjs/common";
+import { UsersReadRepository } from "../../infrastructure/repositories/users.read.repository";
+import { UsersWriteRepository } from "../../infrastructure/repositories/users.write.repository";
+import { EventBus } from "../../../../infrastructure/events/event-bus.service";
+import { UserCreatedEvent } from "../../../../infrastructure/events/domain-events/user-created.event";
+import { EVENT_NAMES } from "../../../../common/constants/event-names";
+import { CreateUserDto } from "../dto/create-user.dto";
+import { hashPassword } from "../../../../common/utils/crypto.util";
+import { UserEntity } from "../../domain/entities/user.entity";
+import { IUserService } from "../../domain/ports/user.service.port";
+import { UpdateUserDto } from "../dto/update-user.dto";
+
+@Injectable()
+export class UsersService implements IUserService {
+  constructor(
+    private readonly readRepo: UsersReadRepository,
+    private readonly writeRepo: UsersWriteRepository,
+    private readonly events: EventBus,
+  ) {}
+
+  async findByEmail(email: string): Promise<UserEntity | null> {
+    return this.readRepo.findByEmail(email);
+  }
+
+  async findById(id: string): Promise<UserEntity> {
+    const user = await this.readRepo.findById(id);
+    if (!user) throw new NotFoundException("User not found");
+    return user;
+  }
+
+  async create(dto: CreateUserDto): Promise<UserEntity> {
+    const passwordHash = await hashPassword(dto.password);
+    const user = await this.writeRepo.save({
+      email: dto.email,
+      passwordHash,
+      name: dto.name,
+    });
+
+    // Decouple logic: emit domain event. Only users service emits domain events.
+    this.events.emit(
+      EVENT_NAMES.USER_CREATED,
+      new UserCreatedEvent({
+        userId: user.id,
+        email: user.email,
+        name: user.name ?? undefined,
+      }),
+    );
+
+    return user;
+  }
+
+  async update(id: string, dto: UpdateUserDto): Promise<UserEntity> {
+    return this.writeRepo.update(id, dto);
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.writeRepo.delete(id);
+  }
+}
