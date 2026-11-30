@@ -6,6 +6,7 @@ import {
   Logger,
 } from "@nestjs/common";
 import { Request, Response } from "express";
+import { AppError } from "../constants/error-codes";
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -26,6 +27,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
+      errorCode: AppError.INTERNAL_ERROR,
       message: "Internal server error",
       path: request.url,
       timestamp: new Date().toISOString(),

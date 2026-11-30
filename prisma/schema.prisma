@@ -1,15 +1,22 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
+// ─── Main Prisma Schema ───────────────────────────────────────────────────────
+// This is the entry point for Prisma. It imports all module-specific schemas
+// from the schema/ folder. Each module owns its own models and migrations.
+//
+// To add a new module:
+// 1. Create prisma/schema/<module-name>.prisma
+// 2. Create prisma/seeders/<module-name>.seed.ts
+// 3. Import the seed in prisma/seed.ts
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["prismaSchemaFolder"]
 }
 
 datasource db {
   provider = "postgresql"
 }
 
-// ─── Enums ────────────────────────────────────────────────────────────────────
+// ─── Shared Enums ─────────────────────────────────────────────────────────────
 
 enum Role {
   ADMIN
@@ -31,18 +38,18 @@ enum NotificationChannel {
   IN_APP
 }
 
-// ─── Models ───────────────────────────────────────────────────────────────────
+// ─── Users Module ─────────────────────────────────────────────────────────────
 
 model User {
-  id           String    @id @default(uuid())
-  email        String    @unique
+  id           String   @id @default(uuid())
+  email        String   @unique
   passwordHash String
   name         String?
   avatar       String?
-  role         Role      @default(MEMBER)
-  isActive     Boolean   @default(true)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  role         Role     @default(MEMBER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   payments         Payment[]
   refreshTokens    RefreshToken[]
@@ -51,34 +58,40 @@ model User {
   @@map("users")
 }
 
+// ─── Auth Module ──────────────────────────────────────────────────────────────
+
 model RefreshToken {
-  id        String   @id @default(uuid())
-  token     String   @unique
+  id        String    @id @default(uuid())
+  token     String    @unique
   userId    String
   expiresAt DateTime
   revokedAt DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("refresh_tokens")
 }
 
+// ─── Payments Module ──────────────────────────────────────────────────────────
+
 model Payment {
-  id             String        @id @default(uuid())
-  amount         Int           // in cents
-  currency       String        @default("usd")
-  status         PaymentStatus @default(PENDING)
-  stripePaymentId String?      @unique
-  metadata       Json?
-  userId         String
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  id              String        @id @default(uuid())
+  amount          Int // in cents
+  currency        String        @default("usd")
+  status          PaymentStatus @default(PENDING)
+  stripePaymentId String?       @unique
+  metadata        Json?
+  userId          String
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("payments")
 }
+
+// ─── Webhooks Module ──────────────────────────────────────────────────────────
 
 model WebhookEndpoint {
   id        String   @id @default(uuid())
@@ -90,20 +103,20 @@ model WebhookEndpoint {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user          User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  deliveryLogs  WebhookDeliveryLog[]
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveryLogs WebhookDeliveryLog[]
 
   @@map("webhook_endpoints")
 }
 
 model WebhookDeliveryLog {
-  id           String   @id @default(uuid())
-  endpointId   String
-  payload      Json
+  id             String   @id @default(uuid())
+  endpointId     String
+  payload        Json
   responseStatus Int?
   responseBody   String?
-  attemptedAt  DateTime @default(now())
-  succeeded    Boolean  @default(false)
+  attemptedAt    DateTime @default(now())
+  succeeded      Boolean  @default(false)
 
   endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
 

@@ -9,6 +9,8 @@ import { CreatePaymentIntentDto } from "../dto/create-payment-intent.dto";
 import { Money } from "../../domain/value-objects/money.value-object";
 import { PaymentResponseDto } from "../dto/payment-response.dto";
 import { PaymentEntity } from "../../domain/entities/payment.entity";
+import { AppException } from "../../../../common/exceptions/app.exception";
+import { AppError } from "../../../../common/constants/error-codes";
 
 @Injectable()
 export class PaymentsService {
@@ -25,10 +27,14 @@ export class PaymentsService {
   ): Promise<PaymentResponseDto> {
     const money = Money.create(dto.amount, dto.currency);
 
-    const stripeIntent = await this.stripe.createPaymentIntent(
-      money.getAmount(),
-      money.getCurrency(),
-    );
+    const stripeIntent = await this.stripe
+      .createPaymentIntent(money.getAmount(), money.getCurrency())
+      .catch(() => {
+        throw new AppException(
+          AppError.PAYMENT_FAILED,
+          "Stripe payment intent creation failed",
+        );
+      });
 
     const payment = await this.writeRepo.save({
       userId,
@@ -44,9 +50,19 @@ export class PaymentsService {
     };
   }
 
+  async findById(paymentId: string): Promise<PaymentEntity> {
+    const payment = await this.readRepo.findById(paymentId);
+    if (!payment) throw new AppException(AppError.PAYMENT_NOT_FOUND);
+    return payment;
+  }
+
   async confirm(stripeId: string): Promise<void> {
     const payment = await this.readRepo.findByStripeId(stripeId);
-    if (!payment) return;
+    if (!payment) throw new AppException(AppError.PAYMENT_NOT_FOUND);
+
+    if (payment.status === "SUCCEEDED") {
+      throw new AppException(AppError.DUPLICATE_PAYMENT);
+    }
 
     await this.writeRepo.update(payment.id, { status: "SUCCEEDED" });
 

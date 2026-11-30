@@ -19,6 +19,7 @@ import { SchedulingModule } from "./modules/scheduling/scheduling.module";
 import { HealthModule } from "./modules/health/health.module";
 import { CorrelationIdMiddleware } from "./common/middleware/correlation-id.middleware";
 import { RequestLoggerMiddleware } from "./common/middleware/request-logger.middleware";
+import { I18nMessageService } from "./common/messages/i18n-message.service";
 
 @Module({
   imports: [
@@ -56,6 +57,8 @@ import { RequestLoggerMiddleware } from "./common/middleware/request-logger.midd
     SchedulingModule,
     HealthModule,
   ],
+  providers: [I18nMessageService],
+  exports: [I18nMessageService],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

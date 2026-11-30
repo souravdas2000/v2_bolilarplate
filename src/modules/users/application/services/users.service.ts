@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { UsersReadRepository } from "../../infrastructure/repositories/users.read.repository";
 import { UsersWriteRepository } from "../../infrastructure/repositories/users.write.repository";
 import { EventBus } from "../../../../infrastructure/events/event-bus.service";
@@ -9,6 +9,8 @@ import { hashPassword } from "../../../../common/utils/crypto.util";
 import { UserEntity } from "../../domain/entities/user.entity";
 import { IUserService } from "../../domain/ports/user.service.port";
 import { UpdateUserDto } from "../dto/update-user.dto";
+import { AppException } from "../../../../common/exceptions/app.exception";
+import { AppError } from "../../../../common/constants/error-codes";
 
 @Injectable()
 export class UsersService implements IUserService {
@@ -24,11 +26,14 @@ export class UsersService implements IUserService {
 
   async findById(id: string): Promise<UserEntity> {
     const user = await this.readRepo.findById(id);
-    if (!user) throw new NotFoundException("User not found");
+    if (!user) throw new AppException(AppError.USER_NOT_FOUND);
     return user;
   }
 
   async create(dto: CreateUserDto): Promise<UserEntity> {
+    const existing = await this.readRepo.findByEmail(dto.email);
+    if (existing) throw new AppException(AppError.USER_ALREADY_EXISTS);
+
     const passwordHash = await hashPassword(dto.password);
     const user = await this.writeRepo.save({
       email: dto.email,
@@ -50,10 +55,12 @@ export class UsersService implements IUserService {
   }
 
   async update(id: string, dto: UpdateUserDto): Promise<UserEntity> {
+    await this.findById(id); // throws USER_NOT_FOUND if missing
     return this.writeRepo.update(id, dto);
   }
 
   async delete(id: string): Promise<void> {
+    await this.findById(id); // throws USER_NOT_FOUND if missing
     await this.writeRepo.delete(id);
   }
 }

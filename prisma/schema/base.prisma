@@ -1,0 +1,26 @@
+// ─── Generator & Datasource ───────────────────────────────────────────────────
+// This file contains the base configuration shared across all schema modules.
+// The root prisma/schema.prisma imports all module schemas via prismaSchemaFolder.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Shared Enums ─────────────────────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  EDITOR
+  VIEWER
+  MEMBER
+}
+
+enum NotificationChannel {
+  PUSH
+  SMS
+  IN_APP
+}

@@ -2,6 +2,8 @@ import { Processor, WorkerHost } from "@nestjs/bullmq";
 import { Logger } from "@nestjs/common";
 import { Job } from "bullmq";
 import { QUEUE_NAMES } from "../../../common/constants/queue-names";
+import { AppException } from "../../../common/exceptions/app.exception";
+import { AppError } from "../../../common/constants/error-codes";
 
 export interface WebhookJobData {
   url: string;
@@ -27,7 +29,8 @@ export class WebhookProcessor extends WorkerHost {
     });
 
     if (!response.ok) {
-      throw new Error(
+      throw new AppException(
+        AppError.WEBHOOK_DELIVERY_FAILED,
         `Webhook delivery failed: ${response.status} ${response.statusText}`,
       );
     }

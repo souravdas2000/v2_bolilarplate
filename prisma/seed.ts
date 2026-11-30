@@ -1,43 +1,26 @@
-import { PrismaClient, Role } from "@prisma/client";
-import { hashPassword } from "../src/common/utils/crypto.util";
+import { PrismaClient } from "@prisma/client";
+import { seedUsers } from "./seeders/users.seed";
+import { seedAuth } from "./seeders/auth.seed";
+import { seedPayments } from "./seeders/payments.seed";
+import { seedWebhooks } from "./seeders/webhooks.seed";
 
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log("🌱  Seeding database...");
+  console.log("\n🌱 Seeding database...\n");
 
-  // Admin user
-  const adminPassword = await hashPassword("Admin1234!");
-  const admin = await prisma.user.upsert({
-    where: { email: "admin@example.com" },
-    update: {},
-    create: {
-      email: "admin@example.com",
-      passwordHash: adminPassword,
-      name: "Admin User",
-      role: Role.ADMIN,
-    },
-  });
+  // Order matters — seeders that depend on users must run after seedUsers.
+  await seedUsers(prisma);
+  await seedAuth(prisma);
+  await seedPayments(prisma);
+  await seedWebhooks(prisma);
 
-  // Regular member
-  const memberPassword = await hashPassword("Member1234!");
-  await prisma.user.upsert({
-    where: { email: "member@example.com" },
-    update: {},
-    create: {
-      email: "member@example.com",
-      passwordHash: memberPassword,
-      name: "Regular Member",
-      role: Role.MEMBER,
-    },
-  });
-
-  console.log("✅  Seeded:", { admin });
+  console.log("\n All seeders completed successfully.\n");
 }
 
 main()
   .catch((e) => {
-    console.error("❌  Seed failed:", e);
+    console.error("Seed failed:", e);
     process.exit(1);
   })
   .finally(async () => {

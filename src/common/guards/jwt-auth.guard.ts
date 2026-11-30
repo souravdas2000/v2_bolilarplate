@@ -1,11 +1,9 @@
-import {
-  ExecutionContext,
-  Injectable,
-  UnauthorizedException,
-} from "@nestjs/common";
+import { ExecutionContext, Injectable } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { AuthGuard } from "@nestjs/passport";
 import { SKIP_AUTH_KEY } from "../decorators/skip-auth.decorator";
+import { AppException } from "../exceptions/app.exception";
+import { AppError } from "../constants/error-codes";
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard("jwt") {
@@ -26,7 +24,7 @@ export class JwtAuthGuard extends AuthGuard("jwt") {
 
   handleRequest<T>(err: unknown, user: T): T {
     if (err || !user) {
-      throw new UnauthorizedException("Invalid or expired token");
+      throw new AppException(AppError.UNAUTHORIZED, "Invalid or expired token");
     }
     return user;
   }

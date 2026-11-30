@@ -7,6 +7,7 @@ import {
 } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { Response } from "express";
+import { AppError } from "../constants/error-codes";
 
 @Catch(Prisma.PrismaClientKnownRequestError)
 export class PrismaExceptionFilter implements ExceptionFilter {
@@ -21,18 +22,22 @@ export class PrismaExceptionFilter implements ExceptionFilter {
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = "Database error";
+    let errorCode: AppError = AppError.INTERNAL_ERROR;
 
     switch (exception.code) {
       case "P2002": // Unique constraint violation
         status = HttpStatus.CONFLICT;
+        errorCode = AppError.USER_ALREADY_EXISTS;
         message = `Unique constraint failed on: ${(exception.meta?.target as string[])?.join(", ")}`;
         break;
       case "P2025": // Record not found
         status = HttpStatus.NOT_FOUND;
+        errorCode = AppError.USER_NOT_FOUND;
         message = "Record not found";
         break;
       case "P2003": // Foreign key constraint
         status = HttpStatus.BAD_REQUEST;
+        errorCode = AppError.VALIDATION_ERROR;
         message = "Foreign key constraint failed";
         break;
       default:
@@ -44,6 +49,7 @@ export class PrismaExceptionFilter implements ExceptionFilter {
 
     response.status(status).json({
       statusCode: status,
+      errorCode,
       message,
       prismaCode: exception.code,
       timestamp: new Date().toISOString(),

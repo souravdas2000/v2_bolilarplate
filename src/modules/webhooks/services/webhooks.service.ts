@@ -1,6 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { WebhookEndpointRepository } from "../repositories/webhook-endpoint.repository";
 import { WebhookDeliveryService } from "./webhook-delivery.service";
+import { AppException } from "../../../common/exceptions/app.exception";
+import { AppError } from "../../../common/constants/error-codes";
 
 @Injectable()
 export class WebhooksService {
@@ -20,13 +22,26 @@ export class WebhooksService {
     );
 
     for (const endpoint of endpoints) {
-      await this.delivery.enqueue(
-        endpoint.url as string,
-        endpoint.secret as string,
-        payload,
-        endpoint.id as string,
-      );
+      await this.delivery
+        .enqueue(
+          endpoint.url as string,
+          endpoint.secret as string,
+          payload,
+          endpoint.id as string,
+        )
+        .catch(() => {
+          throw new AppException(
+            AppError.WEBHOOK_DELIVERY_FAILED,
+            `Failed to enqueue delivery for endpoint ${endpoint.id}`,
+          );
+        });
     }
+  }
+
+  async findById(id: string): Promise<unknown> {
+    const endpoint = await this.repository.findById(id);
+    if (!endpoint) throw new AppException(AppError.WEBHOOK_NOT_FOUND);
+    return endpoint;
   }
 
   async register(

@@ -7,10 +7,14 @@ import {
   Logger,
 } from "@nestjs/common";
 import { Request, Response } from "express";
+import { AppException } from "../exceptions/app.exception";
+import { resolveErrorMessage } from "../messages/error-message.map";
+import { I18nMessageService } from "../messages/i18n-message.service";
 
 @Catch(HttpException)
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
+  private readonly i18n = new I18nMessageService();
 
   catch(exception: HttpException, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
@@ -19,8 +23,15 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const status = exception.getStatus();
     const exceptionResponse = exception.getResponse();
 
-    const message =
-      typeof exceptionResponse === "string"
+    const locale = this.i18n.resolveLocale(request.headers["accept-language"]);
+
+    // For AppException: re-resolve the message in the request locale
+    const errorCode =
+      exception instanceof AppException ? exception.errorCode : undefined;
+
+    const message = errorCode
+      ? resolveErrorMessage(errorCode, locale)
+      : typeof exceptionResponse === "string"
         ? exceptionResponse
         : ((exceptionResponse as Record<string, unknown>).message ??
           exception.message);
@@ -28,7 +39,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const correlationId =
       (request.headers["x-correlation-id"] as string) ?? "unknown";
 
-    const body = {
+    const body: Record<string, unknown> = {
       statusCode: status,
       message,
       path: request.url,
@@ -37,6 +48,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
       correlationId,
     };
 
+    if (errorCode) {
+      body.errorCode = errorCode;
+    }
+
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
         `[${correlationId}] ${request.method} ${request.url} → ${status}`,
@@ -44,7 +59,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       );
     } else {
       this.logger.warn(
-        `[${correlationId}] ${request.method} ${request.url} → ${status}`,
+        `[${correlationId}] ${request.method} ${request.url} → ${status} ${errorCode ?? ""}`,
       );
     }
 
