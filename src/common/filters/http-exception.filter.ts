@@ -46,12 +46,13 @@ export class HttpExceptionFilter implements ExceptionFilter {
         ? exception.errorCode
         : AppError.VALIDATION_ERROR;
 
-    const rawMessage = exception instanceof AppException
-      ? resolveErrorMessage(exception.errorCode, locale)
-      : typeof exceptionResponse === "string"
-        ? exceptionResponse
-        : ((exceptionResponse as Record<string, unknown>).message ??
-          exception.message);
+    const rawMessage =
+      exception instanceof AppException
+        ? resolveErrorMessage(exception.errorCode, locale)
+        : typeof exceptionResponse === "string"
+          ? exceptionResponse
+          : ((exceptionResponse as Record<string, unknown>).message ??
+            exception.message);
 
     const message: string = Array.isArray(rawMessage)
       ? "Validation failed"
