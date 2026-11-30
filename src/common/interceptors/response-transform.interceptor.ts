@@ -7,14 +7,37 @@ import {
 } from "@nestjs/common";
 import { plainToInstance } from "class-transformer";
 import { map, Observable } from "rxjs";
+import { Request, Response } from "express";
+
+export interface SuccessResponse<T> {
+  success: true;
+  statusCode: number;
+  data: T | null;
+  timestamp: string;
+  correlationId: string;
+}
 
 @Injectable()
 export class ResponseTransformInterceptor<T> implements NestInterceptor {
   intercept(
-    _context: ExecutionContext,
+    context: ExecutionContext,
     next: CallHandler,
-  ): Observable<{ data: T }> {
-    return next.handle().pipe(map((data: T) => ({ data })));
+  ): Observable<SuccessResponse<T>> {
+    const request = context.switchToHttp().getRequest<Request>();
+    const response = context.switchToHttp().getResponse<Response>();
+
+    return next.handle().pipe(
+      map(
+        (data: T): SuccessResponse<T> => ({
+          success: true,
+          statusCode: response.statusCode,
+          data: data ?? null,
+          timestamp: new Date().toISOString(),
+          correlationId:
+            (request.headers["x-correlation-id"] as string) ?? "unknown",
+        }),
+      ),
+    );
   }
 }
 
@@ -22,7 +45,6 @@ export class ResponseTransformInterceptor<T> implements NestInterceptor {
 @Injectable()
 export class SerializeInterceptor implements NestInterceptor {
   constructor(private readonly dto: Type<unknown>) {}
-
   intercept(
     _context: ExecutionContext,
     next: CallHandler,

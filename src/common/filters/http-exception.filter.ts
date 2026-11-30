@@ -10,6 +10,19 @@ import { Request, Response } from "express";
 import { AppException } from "../exceptions/app.exception";
 import { resolveErrorMessage } from "../messages/error-message.map";
 import { I18nMessageService } from "../messages/i18n-message.service";
+import { AppError } from "../constants/error-codes";
+
+export interface ErrorResponse {
+  success: false;
+  statusCode: number;
+  errorCode: string;
+  message: string;
+  errors?: string[];
+  path: string;
+  method: string;
+  timestamp: string;
+  correlationId: string;
+}
 
 @Catch(HttpException)
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -20,37 +33,49 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
+
     const status = exception.getStatus();
     const exceptionResponse = exception.getResponse();
-
     const locale = this.i18n.resolveLocale(request.headers["accept-language"]);
+    const correlationId =
+      (request.headers["x-correlation-id"] as string) ?? "unknown";
 
-    // For AppException: re-resolve the message in the request locale
+    // AppException: use its errorCode and resolve locale-aware message
     const errorCode =
-      exception instanceof AppException ? exception.errorCode : undefined;
+      exception instanceof AppException
+        ? exception.errorCode
+        : AppError.VALIDATION_ERROR;
 
-    const message = errorCode
-      ? resolveErrorMessage(errorCode, locale)
+    const rawMessage = exception instanceof AppException
+      ? resolveErrorMessage(exception.errorCode, locale)
       : typeof exceptionResponse === "string"
         ? exceptionResponse
         : ((exceptionResponse as Record<string, unknown>).message ??
           exception.message);
 
-    const correlationId =
-      (request.headers["x-correlation-id"] as string) ?? "unknown";
+    const message: string = Array.isArray(rawMessage)
+      ? "Validation failed"
+      : String(rawMessage);
 
-    const body: Record<string, unknown> = {
+    // ValidationPipe produces an array of field errors — surface them in errors[]
+    const rawErrors =
+      typeof exceptionResponse === "object" &&
+      exceptionResponse !== null &&
+      Array.isArray((exceptionResponse as Record<string, unknown>).message)
+        ? ((exceptionResponse as Record<string, unknown>).message as string[])
+        : undefined;
+
+    const body: ErrorResponse = {
+      success: false,
       statusCode: status,
-      message,
+      errorCode,
+      message: rawErrors ? "Validation failed" : message,
+      ...(rawErrors && { errors: rawErrors }),
       path: request.url,
       method: request.method,
       timestamp: new Date().toISOString(),
       correlationId,
     };
-
-    if (errorCode) {
-      body.errorCode = errorCode;
-    }
 
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
@@ -59,7 +84,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       );
     } else {
       this.logger.warn(
-        `[${correlationId}] ${request.method} ${request.url} → ${status} ${errorCode ?? ""}`,
+        `[${correlationId}] ${request.method} ${request.url} → ${status} ${errorCode}`,
       );
     }
 

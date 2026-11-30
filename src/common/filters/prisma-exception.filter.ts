@@ -6,8 +6,9 @@ import {
   Logger,
 } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import { Response } from "express";
+import { Request, Response } from "express";
 import { AppError } from "../constants/error-codes";
+import { ErrorResponse } from "./http-exception.filter";
 
 @Catch(Prisma.PrismaClientKnownRequestError)
 export class PrismaExceptionFilter implements ExceptionFilter {
@@ -19,6 +20,10 @@ export class PrismaExceptionFilter implements ExceptionFilter {
   ): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
+    const request = ctx.getRequest<Request>();
+
+    const correlationId =
+      (request.headers["x-correlation-id"] as string) ?? "unknown";
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = "Database error";
@@ -42,17 +47,22 @@ export class PrismaExceptionFilter implements ExceptionFilter {
         break;
       default:
         this.logger.error(
-          `Unhandled Prisma error [${exception.code}]`,
+          `[${correlationId}] Unhandled Prisma error [${exception.code}] on ${request.method} ${request.url}`,
           exception.stack,
         );
     }
 
-    response.status(status).json({
+    const body: ErrorResponse = {
+      success: false,
       statusCode: status,
       errorCode,
       message,
-      prismaCode: exception.code,
+      path: request.url,
+      method: request.method,
       timestamp: new Date().toISOString(),
-    });
+      correlationId,
+    };
+
+    response.status(status).json(body);
   }
 }
