@@ -1,5 +1,6 @@
 import { NestFactory, Reflector } from "@nestjs/core";
-import { ValidationPipe, VersioningType, Logger } from "@nestjs/common";
+import { ValidationPipe, VersioningType } from "@nestjs/common";
+import { Logger } from "nestjs-pino";
 import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
 import { AppModule } from "./app.module";
 import { AppConfigService } from "./config/config.service";
@@ -8,17 +9,36 @@ import { PrismaExceptionFilter } from "./common/filters/prisma-exception.filter"
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { ResponseTransformInterceptor } from "./common/interceptors/response-transform.interceptor";
-import { LoggingInterceptor } from "./common/interceptors/logging.interceptor";
 import { TimeoutInterceptor } from "./common/interceptors/timeout.interceptor";
+
+/**
+ * Logs process-level failures as structured `fatal` entries so they reach
+ * CloudWatch through Fluent Bit, then exits so the orchestrator restarts us.
+ */
+function registerProcessErrorHandlers(logger: Logger): void {
+  process.on("unhandledRejection", (reason: unknown) => {
+    logger.fatal({ err: reason }, "Unhandled promise rejection", "Process");
+    process.exit(1);
+  });
+  process.on("uncaughtException", (err: Error) => {
+    logger.fatal({ err }, "Uncaught exception", "Process");
+    process.exit(1);
+  });
+}
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
   });
 
+  const logger = app.get(Logger);
+  app.useLogger(logger);
+  app.flushLogs();
+  registerProcessErrorHandlers(logger);
+  app.enableShutdownHooks();
+
   const config = app.get(AppConfigService);
   const reflector = app.get(Reflector);
-  const logger = new Logger("Bootstrap");
 
   // Security & Global Pipes
   app.useGlobalPipes(
@@ -41,7 +61,6 @@ async function bootstrap() {
 
   // Global Interceptors
   app.useGlobalInterceptors(
-    new LoggingInterceptor(),
     new ResponseTransformInterceptor(),
     new TimeoutInterceptor(),
   );
@@ -71,10 +90,14 @@ async function bootstrap() {
 
   const port = config.port;
   await app.listen(port);
-  logger.log(`🚀 Application is running on: http://localhost:${port}/v1`);
+  logger.log(
+    `Application is running on: http://localhost:${port}/v1`,
+    "Bootstrap",
+  );
   if (!config.isProduction) {
     logger.log(
-      `📖 Swagger documentation is available at: http://localhost:${port}/docs`,
+      `Swagger documentation is available at: http://localhost:${port}/docs`,
+      "Bootstrap",
     );
   }
 }

@@ -1,0 +1,97 @@
+# Docker runs the API + Fluent Bit. Postgres and Redis are EXTERNAL (set in .env).
+#
+# Log flow:
+#   api (pino) ──JSON──▶ /app/logs/app.log ─┐  shared volume "app-logs"
+#   fluent-bit (tail, read-only) ◀──────────┘  → keep level=error|fatal → CloudWatch
+#   api stdout is also kept: docker compose logs -f api
+#
+# Usage:
+#   cp .env.example .env                              # all settings live in .env
+#   docker compose up -d --build                      # build + start api and fluent-bit
+#   docker compose --profile migrate run --rm migrate # run Prisma migrations (only when you want)
+#
+# Inside a container "localhost" is the container itself: services on this
+# machine are reached as host.docker.internal (see REDIS_HOST below).
+
+name: dms-api
+
+services:
+  api:
+    build:
+      context: .
+      target: runtime
+    image: nest-api:latest
+    env_file: .env
+    environment:
+      # Overrides for the container only (.env keeps host values for npm run start:dev).
+      LOG_FILE: /app/logs/app.log
+      REDIS_HOST: ${DOCKER_REDIS_HOST:-host.docker.internal}
+    ports:
+      - "${PORT:-3000}:${PORT:-3000}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # works on Linux servers too, not only Docker Desktop
+    volumes:
+      - app-logs:/app/logs
+    logging: &rotated-logs
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    depends_on:
+      fluent-bit:
+        condition: service_started
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      target: migrate
+    image: nest-api-migrate:latest
+    env_file: .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    profiles: ["migrate"]
+    restart: "no"
+
+  fluent-bit:
+    image: fluent/fluent-bit:${FLUENT_BIT_VERSION:-4.0.14}
+    command: ["/fluent-bit/bin/fluent-bit", "-c", "/fluent-bit/etc/fluent-bit.conf"]
+    ports:
+      # metrics + health (localhost only): GET /api/v1/health
+      - "127.0.0.1:${FLB_HTTP_PORT:-2020}:${FLB_HTTP_PORT:-2020}"
+    # Fluent Bit's own logs (e.g. CloudWatch auth failures) — rotated so they never fill the disk.
+    logging: *rotated-logs
+    # All values come from .env (explained there); the part after :- is the default.
+    environment:
+      AWS_REGION: ${AWS_REGION:-ap-south-1}
+      # No value = passed through only if set. On EC2 leave them unset so the
+      # IAM role is used (an empty string would shadow the role).
+      AWS_ACCESS_KEY_ID:
+      AWS_SECRET_ACCESS_KEY:
+      AWS_SESSION_TOKEN:
+      CW_LOG_GROUP_NAME: ${CW_LOG_GROUP_NAME:-/nest-api/development/errors}
+      CW_LOG_STREAM_PREFIX: ${CW_LOG_STREAM_PREFIX:-local-}
+      CW_LOG_RETENTION_DAYS: ${CW_LOG_RETENTION_DAYS:-30}
+      CW_AUTO_CREATE_GROUP: ${CW_AUTO_CREATE_GROUP:-On}
+      CW_FLUSH_INTERVAL: ${CW_FLUSH_INTERVAL:-1800}
+      CW_RETRY_LIMIT: ${CW_RETRY_LIMIT:-no_limits}
+      CW_DISK_BUFFER_LIMIT: ${CW_DISK_BUFFER_LIMIT:-512M}
+      FLB_SEND_LEVELS: ${FLB_SEND_LEVELS:-error|fatal}
+      FLB_MEM_BUFFER_LIMIT: ${FLB_MEM_BUFFER_LIMIT:-16M}
+      FLB_GRACE: ${FLB_GRACE:-25}
+      FLB_TAIL_REFRESH_INTERVAL: ${FLB_TAIL_REFRESH_INTERVAL:-5}
+      FLB_TAIL_ROTATE_WAIT: ${FLB_TAIL_ROTATE_WAIT:-10}
+      FLB_TAIL_MAX_LINE_SIZE: ${FLB_TAIL_MAX_LINE_SIZE:-1M}
+      FLB_LOG_LEVEL: ${FLB_LOG_LEVEL:-info}
+      FLB_HTTP_PORT: ${FLB_HTTP_PORT:-2020}
+    volumes:
+      - ./fluent-bit:/fluent-bit/etc:ro
+      - app-logs:/var/log/app:ro # the API's log files (read-only)
+      - fluent-bit-state:/var/fluent-bit/state # disk buffer + tail positions
+    # Time to send buffered logs before Docker kills it — must be > FLB_GRACE.
+    stop_grace_period: ${FLB_STOP_GRACE_PERIOD:-40s}
+    restart: unless-stopped
+
+volumes:
+  app-logs:
+  fluent-bit-state:

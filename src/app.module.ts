@@ -18,7 +18,6 @@ import { WebhooksModule } from "./modules/webhooks/webhooks.module";
 import { SchedulingModule } from "./modules/scheduling/scheduling.module";
 import { HealthModule } from "./modules/health/health.module";
 import { CorrelationIdMiddleware } from "./common/middleware/correlation-id.middleware";
-import { RequestLoggerMiddleware } from "./common/middleware/request-logger.middleware";
 import { I18nMessageService } from "./common/messages/i18n-message.service";
 
 @Module({
@@ -62,8 +61,6 @@ import { I18nMessageService } from "./common/messages/i18n-message.service";
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer
-      .apply(CorrelationIdMiddleware, RequestLoggerMiddleware)
-      .forRoutes("*");
+    consumer.apply(CorrelationIdMiddleware).forRoutes("*");
   }
 }

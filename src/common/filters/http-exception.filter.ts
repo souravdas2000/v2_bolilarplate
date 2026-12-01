@@ -78,15 +78,16 @@ export class HttpExceptionFilter implements ExceptionFilter {
       correlationId,
     };
 
+    const logFields = {
+      method: request.method,
+      url: request.url,
+      statusCode: status,
+      errorCode,
+    };
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
-      this.logger.error(
-        `[${correlationId}] ${request.method} ${request.url} → ${status}`,
-        exception.stack,
-      );
+      this.logger.error({ ...logFields, err: exception }, "HTTP server error");
     } else {
-      this.logger.warn(
-        `[${correlationId}] ${request.method} ${request.url} → ${status} ${errorCode}`,
-      );
+      this.logger.warn(logFields, "HTTP client error");
     }
 
     response.status(status).json(body);

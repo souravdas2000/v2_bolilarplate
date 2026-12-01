@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { UsersReadRepository } from "../../infrastructure/repositories/users.read.repository";
 import { UsersWriteRepository } from "../../infrastructure/repositories/users.write.repository";
 import { EventBus } from "../../../../infrastructure/events/event-bus.service";
@@ -14,6 +14,8 @@ import { AppError } from "../../../../common/constants/error-codes";
 
 @Injectable()
 export class UsersService implements IUserService {
+  private readonly logger = new Logger(UsersService.name);
+
   constructor(
     private readonly readRepo: UsersReadRepository,
     private readonly writeRepo: UsersWriteRepository,
@@ -32,7 +34,14 @@ export class UsersService implements IUserService {
 
   async create(dto: CreateUserDto): Promise<UserEntity> {
     const existing = await this.readRepo.findByEmail(dto.email);
-    if (existing) throw new AppException(AppError.USER_ALREADY_EXISTS);
+    if (existing) {
+      // Expected business case → warn (stays out of CloudWatch). No email: it is PII.
+      this.logger.warn(
+        { existingUserId: existing.id },
+        "Signup with existing email",
+      );
+      throw new AppException(AppError.USER_ALREADY_EXISTS);
+    }
 
     const passwordHash = await hashPassword(dto.password);
     const user = await this.writeRepo.save({
@@ -40,6 +49,7 @@ export class UsersService implements IUserService {
       passwordHash,
       name: dto.name,
     });
+    this.logger.log({ userId: user.id }, "User created");
 
     // Decouple logic: emit domain event. Only users service emits domain events.
     this.events.emit(
@@ -62,5 +72,6 @@ export class UsersService implements IUserService {
   async delete(id: string): Promise<void> {
     await this.findById(id); // throws USER_NOT_FOUND if missing
     await this.writeRepo.delete(id);
+    this.logger.log({ userId: id }, "User deleted");
   }
 }

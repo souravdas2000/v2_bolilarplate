@@ -6,6 +6,7 @@ export default (): Record<string, unknown> => {
   return {
     app: {
       name: env.APP_NAME,
+      version: env.APP_VERSION,
       env: env.NODE_ENV,
       port: env.PORT,
     },
@@ -46,6 +47,7 @@ export default (): Record<string, unknown> => {
     },
     log: {
       level: env.LOG_LEVEL,
+      file: env.LOG_FILE ?? "",
     },
   };
 };

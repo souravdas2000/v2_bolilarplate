@@ -47,8 +47,13 @@ export class PrismaExceptionFilter implements ExceptionFilter {
         break;
       default:
         this.logger.error(
-          `[${correlationId}] Unhandled Prisma error [${exception.code}] on ${request.method} ${request.url}`,
-          exception.stack,
+          {
+            err: exception,
+            prismaCode: exception.code,
+            method: request.method,
+            url: request.url,
+          },
+          "Unhandled Prisma error",
         );
     }
 

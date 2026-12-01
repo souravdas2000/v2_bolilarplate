@@ -22,8 +22,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
       (request.headers["x-correlation-id"] as string) ?? "unknown";
 
     this.logger.error(
-      `[${correlationId}] Unhandled exception on ${request.method} ${request.url}`,
-      exception instanceof Error ? exception.stack : String(exception),
+      {
+        err: exception,
+        method: request.method,
+        url: request.url,
+        statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
+      },
+      "Unhandled exception",
     );
 
     const body: ErrorResponse = {

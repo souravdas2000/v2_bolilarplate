@@ -7,6 +7,7 @@ export const envSchema = z.object({
     .default("development"),
   PORT: z.coerce.number().default(3000),
   APP_NAME: z.string().default("nest-api"),
+  APP_VERSION: z.string().default("0.0.0"),
 
   // Database
   DATABASE_URL: z.string(),
@@ -49,6 +50,8 @@ export const envSchema = z.object({
   LOG_LEVEL: z
     .enum(["trace", "debug", "info", "warn", "error"])
     .default("info"),
+  // Optional: also write JSON logs to this file (tailed by Fluent Bit).
+  LOG_FILE: z.string().default(""),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;
