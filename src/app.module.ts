@@ -7,6 +7,7 @@ import { PrismaModule } from "./infrastructure/database/prisma.module";
 import { CacheModule } from "./infrastructure/cache/cache.module";
 import { QueueModule } from "./infrastructure/queue/queue.module";
 import { LoggerModule } from "./infrastructure/logger/logger.module";
+import { ActivityLogModule } from "./infrastructure/activity-log/activity-log.module";
 import { EventsModule } from "./infrastructure/events/events.module";
 import { EmailModule } from "./infrastructure/email/email.module";
 import { StorageModule } from "./infrastructure/storage/storage.module";
@@ -32,6 +33,7 @@ import { I18nMessageService } from "./common/messages/i18n-message.service";
       delimiter: ".",
     }),
     EventsModule,
+    ActivityLogModule,
     ThrottlerModule.forRootAsync({
       useFactory: (config: AppConfigService) => [
         {

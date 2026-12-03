@@ -49,5 +49,8 @@ export default (): Record<string, unknown> => {
       level: env.LOG_LEVEL,
       file: env.LOG_FILE ?? "",
     },
+    activityLog: {
+      file: env.ACTIVITY_LOG_FILE ?? "",
+    },
   };
 };

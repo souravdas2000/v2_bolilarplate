@@ -11,6 +11,11 @@ import { PaymentResponseDto } from "../dto/payment-response.dto";
 import { PaymentEntity } from "../../domain/entities/payment.entity";
 import { AppException } from "../../../../common/exceptions/app.exception";
 import { AppError } from "../../../../common/constants/error-codes";
+import { ActivityLogService } from "../../../../infrastructure/activity-log/activity-log.service";
+import {
+  ACTIVITY_ACTIONS,
+  ACTIVITY_RESOURCES,
+} from "../../../../infrastructure/activity-log/activity-log.constants";
 
 @Injectable()
 export class PaymentsService {
@@ -19,6 +24,7 @@ export class PaymentsService {
     private readonly writeRepo: PaymentsWriteRepository,
     private readonly readRepo: PaymentsReadRepository,
     private readonly events: EventBus,
+    private readonly activityLog: ActivityLogService,
   ) {}
 
   async createIntent(
@@ -43,6 +49,11 @@ export class PaymentsService {
       stripePaymentId: stripeIntent.id,
       status: "PENDING",
     });
+    this.activityLog.record({
+      action: ACTIVITY_ACTIONS.PAYMENT_INTENT_CREATED,
+      resource: { type: ACTIVITY_RESOURCES.PAYMENT, id: payment.id },
+      metadata: { amount: money.getAmount(), currency: money.getCurrency() },
+    });
 
     return {
       clientSecret: stripeIntent.clientSecret,
@@ -65,6 +76,13 @@ export class PaymentsService {
     }
 
     await this.writeRepo.update(payment.id, { status: "SUCCEEDED" });
+    // Runs from the Stripe webhook, so the actor is the system, not a user.
+    this.activityLog.record({
+      action: ACTIVITY_ACTIONS.PAYMENT_CONFIRMED,
+      actor: { type: "system", id: "stripe-webhook" },
+      resource: { type: ACTIVITY_RESOURCES.PAYMENT, id: payment.id },
+      metadata: { userId: payment.userId },
+    });
 
     this.events.emit(
       EVENT_NAMES.PAYMENT_SUCCEEDED,

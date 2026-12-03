@@ -10,6 +10,7 @@ import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { ResponseTransformInterceptor } from "./common/interceptors/response-transform.interceptor";
 import { TimeoutInterceptor } from "./common/interceptors/timeout.interceptor";
+import { RequestContextInterceptor } from "./common/interceptors/request-context.interceptor";
 
 /**
  * Logs process-level failures as structured `fatal` entries so they reach
@@ -61,6 +62,7 @@ async function bootstrap() {
 
   // Global Interceptors
   app.useGlobalInterceptors(
+    new RequestContextInterceptor(), // first: sets the actor for activity logs
     new ResponseTransformInterceptor(),
     new TimeoutInterceptor(),
   );

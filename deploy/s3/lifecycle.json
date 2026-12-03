@@ -1,0 +1,16 @@
+{
+  "Rules": [
+    {
+      "ID": "activity-log-tiering-and-expiry",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "activity/" },
+      "Transitions": [
+        { "Days": 30, "StorageClass": "STANDARD_IA" },
+        { "Days": 90, "StorageClass": "GLACIER_IR" }
+      ],
+      "Expiration": { "Days": 365 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 30 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }
+    }
+  ]
+}

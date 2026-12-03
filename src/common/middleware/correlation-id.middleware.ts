@@ -1,10 +1,12 @@
 import { Injectable, NestMiddleware } from "@nestjs/common";
 import { NextFunction, Request, Response } from "express";
 import { v4 as uuidv4 } from "uuid";
-import { AsyncLocalStorage } from "async_hooks";
+import { RequestContext } from "../context/request-context";
 
-export const correlationIdStorage = new AsyncLocalStorage<string>();
-
+/**
+ * Ensures every request has a correlation ID and opens the RequestContext
+ * that services (e.g. ActivityLogService) read for correlation ID, IP and actor.
+ */
 @Injectable()
 export class CorrelationIdMiddleware implements NestMiddleware {
   use(req: Request, res: Response, next: NextFunction): void {
@@ -14,6 +16,13 @@ export class CorrelationIdMiddleware implements NestMiddleware {
     req.headers["x-correlation-id"] = correlationId;
     res.setHeader("x-correlation-id", correlationId);
 
-    correlationIdStorage.run(correlationId, () => next());
+    RequestContext.run(
+      {
+        correlationId,
+        ip: req.ip,
+        userAgent: req.headers["user-agent"],
+      },
+      () => next(),
+    );
   }
 }

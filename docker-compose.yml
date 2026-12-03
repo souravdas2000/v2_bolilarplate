@@ -3,6 +3,7 @@
 # Log flow:
 #   api (pino) ──JSON──▶ /app/logs/app.log ─┐  shared volume "app-logs"
 #   fluent-bit (tail, read-only) ◀──────────┘  → keep level=error|fatal → CloudWatch
+#   api (activity) ─JSON─▶ /app/logs/activity.log → fluent-bit → S3 (gzip, every 30 min)
 #   api stdout is also kept: docker compose logs -f api
 #
 # Usage:
@@ -25,6 +26,7 @@ services:
     environment:
       # Overrides for the container only (.env keeps host values for npm run start:dev).
       LOG_FILE: /app/logs/app.log
+      ACTIVITY_LOG_FILE: /app/logs/activity.log
       REDIS_HOST: ${DOCKER_REDIS_HOST:-host.docker.internal}
     ports:
       - "${PORT:-3000}:${PORT:-3000}"
@@ -59,7 +61,7 @@ services:
     ports:
       # metrics + health (localhost only): GET /api/v1/health
       - "127.0.0.1:${FLB_HTTP_PORT:-2020}:${FLB_HTTP_PORT:-2020}"
-    # Fluent Bit's own logs (e.g. CloudWatch auth failures) — rotated so they never fill the disk.
+    # Fluent Bit's own logs (e.g. CloudWatch / S3 auth failures) — rotated so they never fill the disk.
     logging: *rotated-logs
     # All values come from .env (explained there); the part after :- is the default.
     environment:
@@ -77,6 +79,14 @@ services:
       CW_RETRY_LIMIT: ${CW_RETRY_LIMIT:-no_limits}
       CW_DISK_BUFFER_LIMIT: ${CW_DISK_BUFFER_LIMIT:-512M}
       FLB_SEND_LEVELS: ${FLB_SEND_LEVELS:-error|fatal}
+      # Activity log → S3. The bucket is required (create it with deploy/s3/setup-activity-bucket.sh).
+      S3_ACTIVITY_BUCKET: ${S3_ACTIVITY_BUCKET:?Set S3_ACTIVITY_BUCKET in .env}
+      S3_ACTIVITY_PREFIX: ${S3_ACTIVITY_PREFIX:-activity}
+      S3_ACTIVITY_ENV: ${S3_ACTIVITY_ENV:-development}
+      S3_UPLOAD_TIMEOUT: ${S3_UPLOAD_TIMEOUT:-30m}
+      S3_TOTAL_FILE_SIZE: ${S3_TOTAL_FILE_SIZE:-100M}
+      S3_DISK_BUFFER_LIMIT: ${S3_DISK_BUFFER_LIMIT:-512M}
+      S3_RETRY_LIMIT: ${S3_RETRY_LIMIT:-10}
       FLB_MEM_BUFFER_LIMIT: ${FLB_MEM_BUFFER_LIMIT:-16M}
       FLB_GRACE: ${FLB_GRACE:-25}
       FLB_TAIL_REFRESH_INTERVAL: ${FLB_TAIL_REFRESH_INTERVAL:-5}

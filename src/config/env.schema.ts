@@ -52,6 +52,8 @@ export const envSchema = z.object({
     .default("info"),
   // Optional: also write JSON logs to this file (tailed by Fluent Bit).
   LOG_FILE: z.string().default(""),
+  // Optional: activity (audit) log file, shipped to S3 by Fluent Bit. Empty = stdout.
+  ACTIVITY_LOG_FILE: z.string().default(""),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

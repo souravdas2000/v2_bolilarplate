@@ -15,6 +15,21 @@
         "arn:aws:logs:<REGION>:<ACCOUNT_ID>:log-group:/nest-api/*",
         "arn:aws:logs:<REGION>:<ACCOUNT_ID>:log-group:/nest-api/*:log-stream:*"
       ]
+    },
+    {
+      "Sid": "FluentBitWriteActivityLogsOnly",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject"],
+      "Resource": "arn:aws:s3:::<ACTIVITY_BUCKET>/activity/*"
+    },
+    {
+      "Sid": "OnlyIfBucketUsesSseKmsElseDeleteThisStatement",
+      "Effect": "Allow",
+      "Action": ["kms:GenerateDataKey"],
+      "Resource": "arn:aws:kms:<REGION>:<ACCOUNT_ID>:key/<KMS_KEY_ID>",
+      "Condition": {
+        "StringEquals": { "kms:ViaService": "s3.<REGION>.amazonaws.com" }
+      }
     }
   ]
 }

@@ -11,6 +11,11 @@ import { IUserService } from "../../domain/ports/user.service.port";
 import { UpdateUserDto } from "../dto/update-user.dto";
 import { AppException } from "../../../../common/exceptions/app.exception";
 import { AppError } from "../../../../common/constants/error-codes";
+import { ActivityLogService } from "../../../../infrastructure/activity-log/activity-log.service";
+import {
+  ACTIVITY_ACTIONS,
+  ACTIVITY_RESOURCES,
+} from "../../../../infrastructure/activity-log/activity-log.constants";
 
 @Injectable()
 export class UsersService implements IUserService {
@@ -20,6 +25,7 @@ export class UsersService implements IUserService {
     private readonly readRepo: UsersReadRepository,
     private readonly writeRepo: UsersWriteRepository,
     private readonly events: EventBus,
+    private readonly activityLog: ActivityLogService,
   ) {}
 
   async findByEmail(email: string): Promise<UserEntity | null> {
@@ -50,6 +56,10 @@ export class UsersService implements IUserService {
       name: dto.name,
     });
     this.logger.log({ userId: user.id }, "User created");
+    this.activityLog.record({
+      action: ACTIVITY_ACTIONS.USER_CREATED,
+      resource: { type: ACTIVITY_RESOURCES.USER, id: user.id },
+    });
 
     // Decouple logic: emit domain event. Only users service emits domain events.
     this.events.emit(
@@ -66,12 +76,23 @@ export class UsersService implements IUserService {
 
   async update(id: string, dto: UpdateUserDto): Promise<UserEntity> {
     await this.findById(id); // throws USER_NOT_FOUND if missing
-    return this.writeRepo.update(id, dto);
+    const user = await this.writeRepo.update(id, dto);
+    this.activityLog.record({
+      action: ACTIVITY_ACTIONS.USER_UPDATED,
+      resource: { type: ACTIVITY_RESOURCES.USER, id },
+      // Field names only: the values may be PII.
+      metadata: { fields: Object.keys(dto) },
+    });
+    return user;
   }
 
   async delete(id: string): Promise<void> {
     await this.findById(id); // throws USER_NOT_FOUND if missing
     await this.writeRepo.delete(id);
     this.logger.log({ userId: id }, "User deleted");
+    this.activityLog.record({
+      action: ACTIVITY_ACTIONS.USER_DELETED,
+      resource: { type: ACTIVITY_RESOURCES.USER, id },
+    });
   }
 }
